@@ -7,6 +7,7 @@ from app.core.logger import setup_logging
 from app.exceptions.handlers import add_exception_handlers
 from app.middleware.request_logging import RequestLoggingMiddleware
 from app.routes.router import api_router
+from fastapi.staticfiles import StaticFiles
 
 
 
@@ -39,6 +40,8 @@ async def server():
 
 
 app.include_router(api_router)
+
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 #health=============================================
 @app.get("/health")
