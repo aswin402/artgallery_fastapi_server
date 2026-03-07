@@ -10,4 +10,4 @@ class Art(Base):
     artname: Mapped[str] = mapped_column(String(100),nullable=False)
     artist: Mapped[str] = mapped_column(String(100),nullable=False)
     price: Mapped[int] = mapped_column(Integer(),nullable=False)
-    image: Mapped[str] = mapped_column(String(100),nullable=False)
+    image: Mapped[str | None] = mapped_column(String(255), nullable=True)

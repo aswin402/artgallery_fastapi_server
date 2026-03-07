@@ -48,7 +48,7 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 async def health():
     return {
         "status": "ok",
-        "message": f"server is running{settings.environment}"
+        "message": f"server is running {settings.environment}"
     }
     
 #route not found====================================== 

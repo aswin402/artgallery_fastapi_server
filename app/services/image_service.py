@@ -40,7 +40,7 @@ async def save_image(file: UploadFile):
 
     os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-    name, ext = os.path.splitext(file.filename)
+    name, ext = os.path.splitext(file.filename or "")
 
     safe_name = sanitize_filename(name)
 

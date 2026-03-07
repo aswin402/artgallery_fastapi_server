@@ -2,7 +2,7 @@ import structlog
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.schemas.art_schema import ArtCreate, ArtUpdate, ArtResponse
+from app.schemas.art_schema import ArtCreate, ArtUpdate, ArtResponse, ArtCreateForm
 from app.services.art_service import ArtService
 from app.db.dependencies import get_db
 from app.services.image_service import save_image
@@ -10,7 +10,7 @@ from app.models.art import Art
 
 logger = structlog.get_logger()
 
-router = APIRouter(prefix="/arts", tags=["Arts"])
+router = APIRouter(prefix="/art", tags=["Arts"])
 
 
 @router.get("/", response_model=list[ArtResponse])
@@ -26,8 +26,18 @@ async def get_art(art_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/", response_model=ArtResponse)
-async def create_art(data: ArtCreate, db: AsyncSession = Depends(get_db)):
-    logger.info("API request: create art")
+async def create_art(
+    form_data: ArtCreateForm = Depends(),
+    image: UploadFile | None = File(None),
+    db: AsyncSession = Depends(get_db)
+):
+    logger.info("API request: create art (multipart)")
+    
+    image_url = None
+    if image:
+        image_url = await save_image(image)
+        
+    data = form_data.to_art_create(image_url=image_url)
     return await ArtService.create_art(db, data)
 
 

@@ -2,28 +2,42 @@
 
 This document describes the changes made to fix and improve the image upload functionality in the Art Gallery FastAPI server.
 
-## Changes Made
+## Recent Troubleshooting & Fixes
 
-### 1. Fixed Imports in Art Route
-- Added missing imports for `UploadFile`, `File`, and `HTTPException` from `fastapi` in [./app/routes/art_route.py](./app/routes/art_route.py).
-- Added missing import for `Art` model from [./app/models/art.py](./app/models/art.py).
+### 1. Unified Multipart/Form-Data Endpoint
+Previously, creating an art record and uploading an image required two separate steps. Sending binary data to a JSON endpoint caused a `422 Unprocessable Entity` error.
+- **Problem**: Sending an image file to an endpoint expecting `application/json` resulted in validation failure.
+- **Fix**: Modified the `POST /art/` endpoint to accept both art details (as Form fields) and an optional image file (as a Multipart file) in a single request.
+- **Prevention**: Use `ArtCreateForm` (a class-based dependency) to handle form-data validation alongside file uploads.
 
-### 2. Asynchronous File Writing
-- Updated [./app/services/image_service.py](./app/services/image_service.py) to use `anyio` for asynchronous file writing.
-- This prevents the event loop from being blocked by synchronous I/O operations.
-- Used `anyio.Path(path).write_bytes(contents)` for efficient async file storage.
+### 2. Exception Handling & Binary Data
+When validation failed on a request containing binary data, the server crashed while trying to generate the error response.
+- **Problem 1**: `TypeError: Object of type bytes is not JSON serializable` occurred because Pydantic's `RequestValidationError` contained raw bytes from the failed request.
+- **Problem 2**: `UnicodeDecodeError` occurred when the error handler tried to decode binary image data as UTF-8 text.
+- **Fix**: Updated `validation_exception_handler` in [./app/exceptions/handlers.py](./app/exceptions/handlers.py) to:
+    1. Use `jsonable_encoder` to ensure the response is serializable.
+    2. Sanitize error details by replacing undecodable binary input with a `<binary data>` placeholder.
+- **Prevention**: Always sanitize raw request input in global exception handlers, especially when dealing with multipart/form-data.
 
-### 3. Refactored Image Upload Route
-- Renamed the path parameter from `{id}` to `{art_id}` in [./app/routes/art_route.py](./app/routes/art_route.py) for consistency with other routes.
-- Added `response_model=ArtResponse` to ensure consistent API responses.
-- Implemented proper error handling: now raises an `HTTPException` with status code 404 if the art record is not found, instead of returning a generic dictionary.
-- The route now returns the updated `Art` object directly, which FastAPI automatically serializes using the response model.
+### 3. Database Schema Flexibility
+- **Problem**: The `image` field was initially non-nullable, preventing record creation without an immediate image.
+- **Fix**: Modified the `Art` model and Pydantic schemas to make the `image` field nullable and increased its length to 255 characters to accommodate longer URLs.
 
-### 4. Static File Serving
-- Confirmed that [./app/main.py](./app/main.py) correctly mounts the `uploads/` directory to the `/uploads` path using `StaticFiles`.
-- This allows uploaded images to be accessible via the web server at `http://<server-url>/uploads/<filename>`.
+## Implementation Details
+
+### Art Creation (Unified)
+- **Route**: `POST /art/`
+- **Content-Type**: `multipart/form-data`
+- **Fields**: `artname` (Form), `artist` (Form), `price` (Form), `image` (File, Optional)
+
+### Image Upload (Separate)
+- **Route**: `POST /art/{art_id}/image`
+- **Content-Type**: `multipart/form-data`
+- **Field**: `image` (File, Required)
 
 ## File Structure
 - **Upload Directory**: `uploads/` (at project root)
 - **Service Logic**: [./app/services/image_service.py](./app/services/image_service.py)
 - **Route Handler**: [./app/routes/art_route.py](./app/routes/art_route.py)
+- **Schemas**: [./app/schemas/art_schema.py](./app/schemas/art_schema.py)
+- **Exception Handlers**: [./app/exceptions/handlers.py](./app/exceptions/handlers.py)

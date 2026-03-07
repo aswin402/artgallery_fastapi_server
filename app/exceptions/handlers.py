@@ -9,6 +9,8 @@ from app.exceptions.art_exceptions import ArtNotFoundException
 logger = structlog.get_logger()
 
 
+from fastapi.encoders import jsonable_encoder
+
 def add_exception_handlers(app):
 
     @app.exception_handler(HTTPException)
@@ -30,19 +32,32 @@ def add_exception_handlers(app):
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError):
+        errors = exc.errors()
+        
+        # Sanitize errors to prevent UnicodeDecodeError when binary data is present in input
+        sanitized_errors = []
+        for error in errors:
+            new_error = dict(error)
+            if "input" in new_error and isinstance(new_error["input"], bytes):
+                try:
+                    new_error["input"].decode("utf-8")
+                except UnicodeDecodeError:
+                    new_error["input"] = f"<binary data: {len(new_error['input'])} bytes>"
+            sanitized_errors.append(new_error)
+
         logger.warning(
             "validation_error",
             path=request.url.path,
-            errors=exc.errors(),
+            errors=sanitized_errors,
         )
 
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            content={
+            content=jsonable_encoder({
                 "success": False,
                 "error": "Validation Error",
-                "details": exc.errors(),
-            },
+                "details": sanitized_errors,
+            }),
         )
 
     @app.exception_handler(Exception)
